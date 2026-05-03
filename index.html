@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sensation Mapping Tool</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    margin: 20px;
+    background: #f5f5f5;
+  }
+
+  #container {
+    display: flex;
+    gap: 20px;
+  }
+
+  #canvasWrapper {
+    position: relative;
+  }
+
+  #baseCanvas {
+    background: white;
+  }
+
+  #drawCanvas {
+    background: transparent;
+  }
+
+  /* Colour palette layout */
+  #palette div {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+
+  #palette button {
+    width: 40px;
+    height: 40px;
+    border: none;
+    margin-right: 10px;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  #palette span {
+    font-size: 14px;
+  }
+
+  #snapshots img {
+    width: 120px;
+    margin: 10px 0;
+    border: 1px solid #aaa;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  /* Patient info fields */
+  .info-field {
+    margin-bottom: 10px;
+  }
+
+  .info-field label {
+    display: block;
+    margin-bottom: 4px;
+    font-weight: bold;
+  }
+
+  .info-field input {
+    width: 180px;
+    padding: 6px;
+    border: 1px solid #aaa;
+    border-radius: 4px;
+  }
+</style>
+</head>
+<body>
+
+<h2>Sensation Mapping Tool</h2>
+
+<div id="container">
+
+  <!-- LEFT SIDE: CANVAS -->
+  <div id="canvasWrapper">
+    <canvas id="baseCanvas" width="800" height="800"></canvas>
+    <canvas id="drawCanvas" width="800" height="800"
+            style="position:absolute; top:0; left:0;"></canvas>
+  </div>
+
+  <!-- RIGHT SIDE: CONTROLS -->
+  <div>
+
+    <h3>Patient Information</h3>
+
+    <div class="info-field">
+      <label for="patientName">Patient Name</label>
+      <input type="text" id="patientName" placeholder="Enter name">
+    </div>
+
+    <div class="info-field">
+      <label for="opDate">Operation Date</label>
+      <input type="date" id="opDate">
+    </div>
+
+    <div class="info-field">
+      <label for="currentDate">Today's Date</label>
+      <input type="date" id="currentDate">
+    </div>
+
+    <script>
+      // Auto-fill today's date
+      document.addEventListener("DOMContentLoaded", () => {
+        const today = new Date().toISOString().split("T")[0];
+        document.getElementById("currentDate").value = today;
+      });
+    </script>
+
+    <h3>Colours</h3>
+    <div id="palette">
+
+      <div>
+        <button style="background:green" data-colour="green"></button>
+        <span>Normal sensation</span>
+      </div>
+
+      <div>
+        <button style="background:blue" data-colour="blue"></button>
+        <span>Numb / no sensation</span>
+      </div>
+
+      <div>
+        <button style="background:yellow" data-colour="yellow"></button>
+        <span>Altered / abnormal sensation</span>
+      </div>
+
+      <div>
+        <button style="background:red" data-colour="red"></button>
+        <span>Painful / uncomfortable</span>
+      </div>
+
+    </div>
+
+    <h3>Brush Size</h3>
+    <button onclick="setBrush(5)">Small</button>
+    <button onclick="setBrush(12)">Medium</button>
+    <button onclick="setBrush(20)">Large</button>
+
+    <h3>Actions</h3>
+    <button onclick="resetCanvas()">Reset</button>
+    <button onclick="saveSnapshot()">Save Snapshot</button>
+    <button onclick="exportPNG()">Export PNG</button>
+
+    <h3>Your Saved Maps</h3>
+    <div id="snapshots"></div>
+  </div>
+
+</div>
+
+<script>
+/* ---------------------------
+   SETUP CANVASES
+---------------------------- */
+const baseCanvas = document.getElementById("baseCanvas");
+const baseCtx = baseCanvas.getContext("2d");
+
+const drawCanvas = document.getElementById("drawCanvas");
+const drawCtx = drawCanvas.getContext("2d");
+
+let drawing = false;
+let currentColour = "green";
+let brushSize = 10;
+
+/* Transparent colour helper */
+function transparent(colour) {
+  switch (colour) {
+    case "red": return "rgba(255, 0, 0, 0.5)";
+    case "green": return "rgba(0, 128, 0, 0.5)";
+    case "blue": return "rgba(0, 0, 255, 0.5)";
+    case "yellow": return "rgba(255, 255, 0, 0.5)";
+    default: return colour;
+  }
+}
+
+/* Load base PNG */
+function drawBaseDiagram() {
+  const img = new Image();
+  img.src = "lipchin.png";
+  img.onload = () => {
+    baseCtx.clearRect(0, 0, baseCanvas.width, baseCanvas.height);
+    baseCtx.drawImage(img, 0, 0, baseCanvas.width, baseCanvas.height);
+  };
+}
+drawBaseDiagram();
+
+/* ---------------------------
+   PAINTING LOGIC
+---------------------------- */
+drawCanvas.addEventListener("mousedown", startDraw);
+drawCanvas.addEventListener("mousemove", draw);
+drawCanvas.addEventListener("mouseup", stopDraw);
+drawCanvas.addEventListener("mouseleave", stopDraw);
+
+function startDraw(e) {
+  drawing = true;
+  draw(e);
+}
+
+function draw(e) {
+  if (!drawing) return;
+
+  const rect = drawCanvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+
+  drawCtx.globalCompositeOperation = "source-over";
+
+  drawCtx.save();
+  drawCtx.beginPath();
+  drawCtx.arc(x, y, brushSize, 0, Math.PI * 2);
+  drawCtx.clip();
+
+  drawCtx.clearRect(x - brushSize, y - brushSize, brushSize * 2, brushSize * 2);
+
+  drawCtx.fillStyle = transparent(currentColour);
+  drawCtx.fillRect(x - brushSize, y - brushSize, brushSize * 2, brushSize * 2);
+
+  drawCtx.restore();
+}
+
+function stopDraw() {
+  drawing = false;
+}
+
+/* ---------------------------
+   COLOUR + BRUSH CONTROLS
+---------------------------- */
+document.querySelectorAll("#palette button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    currentColour = btn.dataset.colour;
+  });
+});
+
+function setBrush(size) {
+  brushSize = size;
+}
+
+/* ---------------------------
+   RESET CANVAS
+---------------------------- */
+function resetCanvas() {
+  drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+}
+
+/* ---------------------------
+   EXPORT PNG
+---------------------------- */
+function exportPNG() {
+  const merged = document.createElement("canvas");
+  merged.width = 800;
+  merged.height = 800;
+  const mCtx = merged.getContext("2d");
+
+  mCtx.drawImage(baseCanvas, 0, 0);
+  mCtx.drawImage(drawCanvas, 0, 0);
+
+  const dataURL = merged.toDataURL("image/png");
+
+  const name = document.getElementById("patientName").value || "patient";
+  const op = document.getElementById("opDate").value || "opdate";
+  const today = document.getElementById("currentDate").value || "today";
+
+  const filename = `${name}_${op}_to_${today}.png`.replace(/[^a-z0-9_\-\.]/gi, "_");
+
+  const link = document.createElement("a");
+  link.href = dataURL;
+  link.download = filename;
+  link.click();
+}
+
+/* ---------------------------
+   SAVE SNAPSHOT
+---------------------------- */
+function saveSnapshot() {
+  const merged = document.createElement("canvas");
+  merged.width = 800;
+  merged.height = 800;
+  const mCtx = merged.getContext("2d");
+
+  mCtx.drawImage(baseCanvas, 0, 0);
+  mCtx.drawImage(drawCanvas, 0, 0);
+
+  const dataURL = merged.toDataURL("image/png");
+
+  const saved = JSON.parse(localStorage.getItem("sensationMaps") || "[]");
+  saved.push({
+    id: Date.now(),
+    imageData: dataURL,
+    timestamp: new Date().toISOString(),
+    patientName: document.getElementById("patientName").value,
+    opDate: document.getElementById("opDate").value,
+    currentDate: document.getElementById("currentDate").value
+  });
+  localStorage.setItem("sensationMaps", JSON.stringify(saved));
+
+  loadSnapshots();
+}
+
+/* ---------------------------
+   LOAD SNAPSHOTS
+---------------------------- */
+function loadSnapshots() {
+  const saved = JSON.parse(localStorage.getItem("sensationMaps") || "[]");
+  const container = document.getElementById("snapshots");
+  container.innerHTML = "";
+
+  saved.forEach(item => {
+    const img = document.createElement("img");
+    img.src = item.imageData;
+    img.title =
+      `${item.patientName || "Unnamed"}\n` +
+      `Op date: ${item.opDate || "—"}\n` +
+      `This map: ${item.currentDate || "—"}`;
+
+    img.onclick = () => loadSnapshotToCanvas(item.imageData);
+
+    container.appendChild(img);
+  });
+}
+
+function loadSnapshotToCanvas(dataURL) {
+  const img = new Image();
+  img.onload = () => {
+    drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+    drawCtx.drawImage(img, 0, 0);
+  };
+  img.src = dataURL;
+}
+
+loadSnapshots();
+</script>
+
+</body>
+</html>
